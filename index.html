@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weatherly | Modern Weather Dashboard</title>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- GSAP for animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            --glass: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.15);
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: var(--bg-gradient);
+            color: white;
+            min-height: 100vh;
+            transition: background 1s ease-in-out;
+            overflow-x: hidden;
+        }
+
+        .glass-card {
+            background: var(--glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+        }
+
+        .weather-bg-sunny { background: linear-gradient(to bottom right, #4facfe 0%, #00f2fe 100%); }
+        .weather-bg-rain { background: linear-gradient(to bottom right, #485563 0%, #29323c 100%); }
+        .weather-bg-cloudy { background: linear-gradient(to bottom right, #bdc3c7 0%, #2c3e50 100%); }
+        .weather-bg-snow { background: linear-gradient(to bottom right, #e6e9f0 0%, #eef1f5 100%); color: #333; }
+        .weather-bg-night { background: linear-gradient(to bottom right, #0f2027 0%, #203a43 50%, #2c5364 100%); }
+
+        .search-input {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease;
+        }
+
+        .search-input:focus {
+            background: rgba(255, 255, 255, 0.2);
+            outline: none;
+            border-color: rgba(255, 255, 255, 0.5);
+            box-shadow: 0 0 20px rgba(255,255,255,0.1);
+        }
+
+        .toggle-btn {
+            position: relative;
+            width: 60px;
+            height: 30px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            padding: 0 5px;
+        }
+
+        .toggle-knob {
+            width: 22px;
+            height: 22px;
+            background: white;
+            border-radius: 50%;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .toggle-btn.fahrenheit .toggle-knob {
+            transform: translateX(28px);
+        }
+
+        .forecast-card:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .loading-shimmer {
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+
+        #weather-icon-main {
+            filter: drop-shadow(0 0 15px rgba(255,255,255,0.3));
+        }
+
+        .fade-in { opacity: 0; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header Section -->
+        <header class="flex flex-col md:flex-row justify-between items-center gap-6 mb-10 fade-in" id="header">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/20 p-2 rounded-xl">
+                    <i data-lucide="cloud-sun" class="w-8 h-8 text-white"></i>
+                </div>
+                <h1 class="text-3xl font-bold tracking-tight">Weatherly</h1>
+            </div>
+
+            <div class="flex items-center gap-4 w-full md:w-auto">
+                <div class="relative flex-grow md:w-80">
+                    <input type="text" id="cityInput" placeholder="Search city..." 
+                        class="search-input w-full py-3 px-5 pr-12 rounded-2xl text-white placeholder-white/50">
+                    <button id="searchBtn" class="absolute right-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white transition-colors">
+                        <i data-lucide="search" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                
+                <div class="flex items-center gap-2">
+                    <span class="text-sm font-medium">°C</span>
+                    <div id="unitToggle" class="toggle-btn">
+                        <div class="toggle-knob"></div>
+                    </div>
+                    <span class="text-sm font-medium">°F</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Dashboard -->
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Current Weather -->
+            <section class="lg:col-span-2 glass-card p-8 flex flex-col md:flex-row items-center justify-between gap-8 fade-in" id="currentSection">
+                <div class="text-center md:text-left">
+                    <h2 id="cityName" class="text-4xl md:text-6xl font-bold mb-2">London</h2>
+                    <p id="currentDate" class="text-white/70 text-lg mb-6">Monday, 12 June</p>
+                    <div class="flex items-center justify-center md:justify-start gap-4">
+                        <span id="mainTemp" class="text-7xl md:text-8xl font-bold">18°</span>
+                        <div class="flex flex-col">
+                            <span id="weatherDesc" class="text-2xl font-medium capitalize">Cloudy</span>
+                            <span id="feelsLike" class="text-white/60">Feels like 16°</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-col items-center">
+                    <div id="weatherIconContainer" class="mb-4">
+                        <i data-lucide="cloud" id="weather-icon-main" class="w-48 h-48"></i>
+                    </div>
+                    <div class="grid grid-cols-2 gap-8 text-center bg-white/5 p-6 rounded-3xl w-full">
+                        <div>
+                            <p class="text-white/50 text-xs uppercase tracking-widest mb-1">Humidity</p>
+                            <p id="humidityVal" class="text-xl font-semibold">64%</p>
+                        </div>
+                        <div>
+                            <p class="text-white/50 text-xs uppercase tracking-widest mb-1">Wind</p>
+                            <p id="windVal" class="text-xl font-semibold">12 km/h</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Hourly Chart -->
+            <section class="glass-card p-6 flex flex-col fade-in" id="chartSection">
+                <h3 class="text-xl font-semibold mb-4 flex items-center gap-2">
+                    <i data-lucide="clock" class="w-5 h-5"></i> Hourly Forecast
+                </h3>
+                <div class="flex-grow min-h-[250px]">
+                    <canvas id="hourlyChart"></canvas>
+                </div>
+            </section>
+
+            <!-- 5-Day Forecast -->
+            <section class="lg:col-span-3 glass-card p-8 fade-in" id="forecastSection">
+                <h3 class="text-xl font-semibold mb-6">5-Day Forecast</h3>
+                <div id="forecastContainer" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+                    <!-- Forecast items injected here -->
+                </div>
+            </section>
+        </main>
+
+        <footer class="mt-12 text-center text-white/30 text-sm pb-8">
+            <p>&copy; 2024 Weatherly Dashboard. Powered by OpenWeatherMap.</p>
+        </footer>
+    </div>
+
+    <!-- Error Modal -->
+    <div id="errorModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+        <div class="glass-card p-8 max-w-sm w-full text-center">
+            <div class="bg-red-500/20 text-red-400 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="alert-circle" class="w-10 h-10"></i>
+            </div>
+            <h3 class="text-xl font-bold mb-2">City Not Found</h3>
+            <p class="text-white/70 mb-6">We couldn't find the weather for that location. Please try another city.</p>
+            <button onclick="closeError()" class="bg-white text-slate-900 px-6 py-2 rounded-xl font-semibold hover:bg-slate-200 transition-colors">
+                Got it
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // API Configuration
+        const API_KEY = '5a687f837130095a56d958564a5a549e'; // Demo key - ideally use environment variables
+        const BASE_URL = 'https://api.openweathermap.org/data/2.5/';
+        
+        let currentCity = localStorage.getItem('lastCity') || 'New York';
+        let isFahrenheit = false;
+        let chartInstance = null;
+
+        // Icons mapping
+        const iconMap = {
+            'Clear': 'sun',
+            'Clouds': 'cloud',
+            'Rain': 'cloud-rain',
+            'Drizzle': 'cloud-drizzle',
+            'Thunderstorm': 'cloud-lightning',
+            'Snow': 'cloud-snow',
+            'Mist': 'cloud-fog',
+            'Smoke': 'cloud-fog',
+            'Haze': 'cloud-fog',
+            'Dust': 'cloud-fog',
+            'Fog': 'cloud-fog',
+        };
+
+        // Initialize
+        window.onload = () => {
+            lucide.createIcons();
+            initAnimations();
+            fetchWeatherData(currentCity);
+            setupEventListeners();
+            
+            // Auto-refresh every 15 minutes
+            setInterval(() => fetchWeatherData(currentCity), 900000);
+        };
+
+        function initAnimations() {
+            gsap.to(".fade-in", {
+                opacity: 1,
+                y: 0,
+                stagger: 0.15,
+                duration: 1,
+                ease: "power2.out",
+                startAt: { y: 20 }
+            });
+        }
+
+        function setupEventListeners() {
+            const searchBtn = document.getElementById('searchBtn');
+            const cityInput = document.getElementById('cityInput');
+            const unitToggle = document.getElementById('unitToggle');
+
+            searchBtn.onclick = () => handleSearch();
+            cityInput.onkeypress = (e) => {
+                if (e.key === 'Enter') handleSearch();
+            };
+
+            unitToggle.onclick = () => {
+                isFahrenheit = !isFahrenheit;
+                unitToggle.classList.toggle('fahrenheit');
+                fetchWeatherData(currentCity);
+            };
+        }
+
+        async function handleSearch() {
+            const val = document.getElementById('cityInput').value.trim();
+            if (val) {
+                currentCity = val;
+                await fetchWeatherData(val);
+                document.getElementById('cityInput').value = '';
+            }
+        }
+
+        async function fetchWeatherData(city) {
+            const units = isFahrenheit ? 'imperial' : 'metric';
+            const unitSym = isFahrenheit ? '°F' : '°C';
+            
+            try {
+                // Fetch Current Weather
+                const currRes = await fetch(`${BASE_URL}weather?q=${city}&units=${units}&appid=${API_KEY}`);
+                if (!currRes.ok) throw new Error('City not found');
+                const currData = await currRes.json();
+
+                // Fetch Forecast & Hourly (using 3-hour forecast for demo simplicity)
+                const forecastRes = await fetch(`${BASE_URL}forecast?q=${city}&units=${units}&appid=${API_KEY}`);
+                const forecastData = await forecastRes.json();
+
+                updateUI(currData, forecastData, unitSym);
+                localStorage.setItem('lastCity', city);
+            } catch (err) {
+                showError();
+                console.error(err);
+            }
+        }
+
+        function updateUI(current, forecast, unitSym) {
+            // Update Text
+            document.getElementById('cityName').textContent = current.name;
+            document.getElementById('currentDate').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
+            document.getElementById('mainTemp').textContent = `${Math.round(current.main.temp)}°`;
+            document.getElementById('weatherDesc').textContent = current.weather[0].description;
+            document.getElementById('feelsLike').textContent = `Feels like ${Math.round(current.main.feels_like)}°`;
+            document.getElementById('humidityVal').textContent = `${current.main.humidity}%`;
+            document.getElementById('windVal').textContent = `${Math.round(current.wind.speed)} ${isFahrenheit ? 'mph' : 'km/h'}`;
+
+            // Update Dynamic Background
+            updateBackground(current.weather[0].main);
+
+            // Update Main Icon
+            const iconName = iconMap[current.weather[0].main] || 'cloud';
+            const iconContainer = document.getElementById('weatherIconContainer');
+            iconContainer.innerHTML = `<i data-lucide="${iconName}" id="weather-icon-main" class="w-48 h-48"></i>`;
+            
+            // Update 5-Day Forecast
+            updateForecastCards(forecast.list, unitSym);
+
+            // Update Chart
+            updateChart(forecast.list.slice(0, 8), unitSym);
+
+            lucide.createIcons();
+        }
+
+        function updateBackground(condition) {
+            const body = document.body;
+            body.className = 'p-4 md:p-8'; // Reset
+            
+            const hour = new Date().getHours();
+            const isNight = hour < 6 || hour > 19;
+
+            if (isNight) {
+                body.classList.add('weather-bg-night');
+                return;
+            }
+
+            switch (condition) {
+                case 'Clear': body.classList.add('weather-bg-sunny'); break;
+                case 'Rain': 
+                case 'Drizzle':
+                case 'Thunderstorm': body.classList.add('weather-bg-rain'); break;
+                case 'Clouds': body.classList.add('weather-bg-cloudy'); break;
+                case 'Snow': body.classList.add('weather-bg-snow'); break;
+                default: body.classList.add('weather-bg-cloudy');
+            }
+        }
+
+        function updateForecastCards(list, unitSym) {
+            const container = document.getElementById('forecastContainer');
+            container.innerHTML = '';
+
+            // Filter for one forecast per day (OpenWeather 5-day is every 3 hours)
+            const dailyData = list.filter((_, index) => index % 8 === 0).slice(0, 5);
+
+            dailyData.forEach(day => {
+                const date = new Date(day.dt * 1000).toLocaleDateString('en-US', { weekday: 'short' });
+                const iconName = iconMap[day.weather[0].main] || 'cloud';
+                
+                const card = document.createElement('div');
+                card.className = 'forecast-card glass-card p-4 text-center transition-all duration-300 cursor-pointer';
+                card.innerHTML = `
+                    <p class="font-medium mb-2">${date}</p>
+                    <i data-lucide="${iconName}" class="mx-auto w-10 h-10 mb-3 text-white/90"></i>
+                    <p class="text-xl font-bold">${Math.round(day.main.temp_max)}°</p>
+                    <p class="text-xs text-white/50">${Math.round(day.main.temp_min)}°</p>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function updateChart(hourlyData, unitSym) {
+            const ctx = document.getElementById('hourlyChart').getContext('2d');
+            const labels = hourlyData.map(d => new Date(d.dt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+            const temps = hourlyData.map(d => d.main.temp);
+
+            if (chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: `Temp (${unitSym})`,
+                        data: temps,
+                        borderColor: 'rgba(255, 255, 255, 0.8)',
+                        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { display: false },
+                        x: { 
+                            ticks: { color: 'rgba(255,255,255,0.6)', font: { size: 10 } },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function showError() {
+            document.getElementById('errorModal').classList.remove('hidden');
+        }
+
+        function closeError() {
+            document.getElementById('errorModal').classList.add('hidden');
+        }
+
+        // Try geolocation on load
+        if (navigator.geolocation && !localStorage.getItem('lastCity')) {
+            navigator.geolocation.getCurrentPosition(position => {
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+                fetch(`${BASE_URL}weather?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`)
+                    .then(res => res.json())
+                    .then(data => fetchWeatherData(data.name));
+            });
+        }
+    </script>
+</body>
+</html>
+
